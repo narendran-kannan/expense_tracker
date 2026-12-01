@@ -99,6 +99,24 @@ scripts/
 - Dedup: by `email_message_id` (unique constraint) + `idx_dedup` on `(amount, merchant, date)`.
 - The `/debug` page never runs the pipeline in one request. `POST /api/debug/runs` only reserves the Gmail message ids; the client then loops `POST /api/debug/runs/[id]/step`, and each step processes emails until its wall-clock budget (`DEBUG_STEP_BUDGET_MS`, default 40s) runs out. This keeps every request under Cloudflare's 100s origin timeout for wide windows like `newer_than:7d`. Items are claimed with `FOR UPDATE SKIP LOCKED`, so two tabs (or a retried request) cannot double-process an email. Writes are idempotent on `email_message_id`, so a step killed mid-email is safe to retry.
 
+## Agent integration (REST + MCP)
+
+- `src/lib/agent/service.ts` is the single service layer for `/api/v1/*`, the
+  stdio MCP server (`mcp/index.ts`) and the remote MCP endpoint (`/api/mcp`).
+  Do not query Prisma directly from those surfaces.
+- `src/lib/agent/serialize.ts` is the redaction allow-list: `email_message_id`,
+  `snapshot` and raw email bodies never leave the service layer.
+- Auth is a self-issued HS256 JWT from `POST /api/oauth/token`
+  (`client_credentials`), bound to `MCP_RESOURCE_URI` via `aud`. Scopes are
+  `expense.read` / `expense.write`. `/api/v1`, `/api/mcp`, `/api/oauth` and
+  `/.well-known` are excluded from the session-cookie middleware; they enforce
+  bearer auth in the route handlers.
+- The stdio server is gated by `EXPENSE_MCP_ENABLE=1` and optional
+  `EXPENSE_MCP_WRITE=1`; it never opens a network listener.
+- Reads reuse `effectiveSpend`, `outstandingAmount`, `emi*`, `overage*`; writes
+  mirror the invariants in `src/app/actions.ts` (soft delete, category
+  resolution, recovery status). See `docs/api-v1.md` and `docs/mcp.md`.
+
 ## Testing
 
 Vitest 4, happy-dom, setup at `src/test-setup.ts` (loads `@testing-library/jest-dom`). Tests co-located as `*.test.ts(x)`. For component tests use `@testing-library/react` + `user-event`. Mock server actions with `vi.mock("@/app/actions", ...)`. Use `vi.setSystemTime()` for time-dependent tests and reset with `vi.useRealTimers()` + `vi.clearAllMocks()` in `afterEach`.
