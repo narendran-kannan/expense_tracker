@@ -12,11 +12,13 @@ import {
   ChevronDown,
   FolderTree,
   HandCoins,
+  History,
   LayoutDashboard,
   Menu,
   PiggyBank,
   Upload,
   Wallet,
+  Wand2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -45,6 +47,8 @@ const PRIMARY_NAV_ITEMS = [
 const MORE_NAV_ITEMS = [
   { href: "/categories", label: "Categories", icon: FolderTree },
   { href: "/ignored", label: "Ignored", icon: Ban },
+  { href: "/fix", label: "Fix", icon: Wand2 },
+  { href: "/audit", label: "Audit", icon: History },
   { href: "/import", label: "Import", icon: Upload },
   { href: "/debug", label: "Debug", icon: Bug },
 ];

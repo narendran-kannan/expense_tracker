@@ -126,8 +126,13 @@ Vitest 4, happy-dom, setup at `src/test-setup.ts` (loads `@testing-library/jest-
 Required: `DATABASE_URL`, `AUTH_SECRET`, `AUTH_PASSWORD`.
 Email: `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, optional `GMAIL_SEARCH_QUERY`.
 AI: `OPENROUTER_API_KEY` (required). Optional model overrides: `OPENROUTER_MODEL_EXTRACTION`
-(default `deepseek/deepseek-v4.1-flash-1017`) and `OPENROUTER_MODEL_INSIGHTS`
-(default `google/gemini-3.5-flash-lite`). See `src/lib/ai-config.ts`.
+(default `deepseek/deepseek-v4.1-flash-1017`), `OPENROUTER_MODEL_INSIGHTS`
+(default `google/gemini-3.5-flash-lite`) and `OPENROUTER_MODEL_FIXES`
+(default `deepseek/deepseek-v4-pro-0813` — stronger, for the monthly cleanup).
+See `src/lib/ai-config.ts`.
+Monthly fix: `FIX_AUTO_CONFIDENCE` (default `0.9`) is the auto-mode threshold;
+`FIX_REJECT_SUPPRESS_DAYS` (default `90`) is how long a rejected proposal stays
+suppressed so weekly runs don't re-propose it.
 Privacy: `OPENROUTER_ZDR` / `OPENROUTER_ZDR_INSIGHTS` (default true) send
 `provider.zdr` + `provider.data_collection: "deny"` on every call, so prompts only
 reach Zero-Data-Retention endpoints. A model without a ZDR endpoint fails loudly

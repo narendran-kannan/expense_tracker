@@ -54,6 +54,7 @@ export function getAiModel(kind: AiModelKind = "extraction"): LanguageModel {
 /** Convenience wrappers so call sites read like the old `google(...)` ones. */
 export const extractionModel = () => getAiModel("extraction");
 export const insightsModel = () => getAiModel("insights");
+export const fixesModel = () => getAiModel("fixes");
 
 /** Test seam: clear the memoised client between tests. */
 export function resetOpenRouterClient() {

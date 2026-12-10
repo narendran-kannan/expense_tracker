@@ -719,6 +719,20 @@ export async function updateTransaction(
     remarks?: string | null;
   }
 ) {
+  const auditsCategory =
+    data.category !== undefined ||
+    data.subcategory !== undefined ||
+    data.is_cc_payment !== undefined;
+
+  // Snapshot before editing so a manual correction lands in the audit trail —
+  // these are the corrections that teach the monthly-fix rules.
+  const beforeTx = auditsCategory
+    ? await prisma.transaction.findUnique({
+        where: { id },
+        include: { subcategoryRef: { select: { name: true } } },
+      })
+    : null;
+
   const updateData: Record<string, unknown> = {};
   if (data.merchant !== undefined) updateData.merchant = data.merchant;
   if (data.amount !== undefined) updateData.amount = data.amount;
@@ -750,6 +764,65 @@ export async function updateTransaction(
     where: { id },
     data: updateData,
   });
+
+  if (beforeTx) {
+    const afterSub =
+      data.category !== undefined
+        ? (data.subcategory ?? null)
+        : data.subcategory !== undefined
+          ? data.subcategory
+          : (beforeTx.subcategoryRef?.name ?? null);
+    const beforeShape = {
+      merchant: beforeTx.merchant,
+      amount: beforeTx.amount,
+      date: beforeTx.date,
+      category: beforeTx.category,
+      subcategory: beforeTx.subcategoryRef?.name ?? null,
+      is_cc_payment: beforeTx.is_cc_payment,
+    };
+    const afterShape = {
+      merchant: beforeTx.merchant,
+      amount: beforeTx.amount,
+      date: beforeTx.date,
+      category: data.category ?? beforeTx.category,
+      subcategory: afterSub,
+      is_cc_payment: data.is_cc_payment ?? beforeTx.is_cc_payment,
+    };
+    const changed =
+      beforeShape.category !== afterShape.category ||
+      beforeShape.subcategory !== afterShape.subcategory ||
+      beforeShape.is_cc_payment !== afterShape.is_cc_payment;
+    if (changed) {
+      const { recordAudit, redactedTransaction } = await import("@/lib/audit");
+      await recordAudit({
+        actorType: "user",
+        actor: "you",
+        action: "recategorize",
+        targetType: "transaction",
+        targetId: id,
+        before: redactedTransaction(beforeShape),
+        after: redactedTransaction(afterShape),
+      });
+    }
+  }
+
+  // A manual re-categorization becomes a learned CategoryRule so the monthly
+  // auto-fix applies it deterministically next month (exact merchant match).
+  if (data.category !== undefined) {
+    const { learnCategoryRule } = await import("@/lib/fix-rules");
+    const updated = await prisma.transaction.findUnique({
+      where: { id },
+      select: { merchant: true },
+    });
+    if (updated?.merchant) {
+      await learnCategoryRule(
+        updated.merchant,
+        data.category,
+        data.subcategory ?? null
+      );
+    }
+  }
+
   await revalidateAppPaths();
 }
 
@@ -2419,4 +2492,99 @@ export async function setOverageOwedTo(
     data: { owed_to: owedTo?.trim() || null },
   });
   await revalidateAppPaths();
+}
+
+// ---------------------------------------------------------------------------
+// Monthly auto-fix + audit
+// ---------------------------------------------------------------------------
+
+export async function getFixConfigAction(): Promise<{
+  apply_mode: string;
+  prompt: string | null;
+}> {
+  const { getFixConfig } = await import("@/lib/month-fix");
+  return getFixConfig();
+}
+
+export async function setFixApplyModeAction(
+  mode: "review" | "auto"
+): Promise<void> {
+  const { setFixApplyMode } = await import("@/lib/month-fix");
+  await setFixApplyMode(mode);
+  revalidatePath("/fix");
+}
+
+export async function setFixPromptAction(prompt: string | null): Promise<void> {
+  const { setFixPrompt } = await import("@/lib/month-fix");
+  await setFixPrompt(prompt);
+  revalidatePath("/fix");
+}
+
+export async function runMonthlyFixAction(dryRun?: boolean): Promise<{
+  run: {
+    id: string;
+    status: string;
+    apply_mode: string;
+    month: number;
+    year: number;
+    model: string;
+    tx_count: number;
+    rule_hits: number;
+    model_ops: number;
+    applied: number;
+    started_at: string;
+    finished_at: string | null;
+    error: string | null;
+  };
+  proposals: unknown[];
+}> {
+  const { runMonthlyFix } = await import("@/lib/month-fix");
+  const result = await runMonthlyFix({ dryRun: dryRun !== false });
+  revalidatePath("/fix");
+  revalidatePath("/audit");
+  if (result.run.applied > 0) await revalidateAppPaths();
+  return result;
+}
+
+export async function applyFixProposalAction(id: string): Promise<unknown> {
+  const { applyProposal } = await import("@/lib/month-fix");
+  const result = await applyProposal(id);
+  revalidatePath("/fix");
+  revalidatePath("/audit");
+  await revalidateAppPaths();
+  return result;
+}
+
+export async function rejectFixProposalAction(id: string): Promise<unknown> {
+  const { rejectProposal } = await import("@/lib/month-fix");
+  const result = await rejectProposal(id);
+  revalidatePath("/fix");
+  return result;
+}
+
+export async function applyAllFixProposalsAction(): Promise<{
+  applied: number;
+  leftover: number;
+}> {
+  const { applyAllProposals } = await import("@/lib/month-fix");
+  const result = await applyAllProposals();
+  revalidatePath("/fix");
+  revalidatePath("/audit");
+  await revalidateAppPaths();
+  return result;
+}
+
+export async function getPendingFixProposalsAction(): Promise<unknown[]> {
+  const { listPendingProposals } = await import("@/lib/month-fix");
+  return listPendingProposals();
+}
+
+export async function getFixRunsAction(): Promise<unknown[]> {
+  const { listFixRuns } = await import("@/lib/month-fix");
+  return listFixRuns();
+}
+
+export async function getAuditLogsAction(limit?: number): Promise<unknown[]> {
+  const { listAuditLogs } = await import("@/lib/audit");
+  return listAuditLogs(limit ?? 200);
 }

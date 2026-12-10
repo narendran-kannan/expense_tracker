@@ -86,6 +86,67 @@ export const insightOutputSchema = z.object({
 
 export type InsightOutput = z.infer<typeof insightOutputSchema>;
 
+/**
+ * Operations the monthly auto-fix model may propose over the current month's
+ * transactions. Every id must reference a transaction in the list fed to the
+ * model; unknown/stale ids are dropped before anything is applied.
+ */
+export const fixRecategorizeSchema = z.object({
+  id: z.string().describe("Transaction id from the list provided in the prompt"),
+  category: z
+    .string()
+    .optional()
+    .describe("New parent category (must be one of the categories provided)"),
+  subcategory: z
+    .string()
+    .nullable()
+    .optional()
+    .describe(
+      "New subcategory for the chosen category, or null to clear it. Must be one of the listed subcategories."
+    ),
+  is_cc_payment: z
+    .boolean()
+    .optional()
+    .describe(
+      "Set true only if this is actually a credit-card bill payment (to exclude from spend totals)."
+    ),
+  reason: z.string().describe("One sentence explaining why this change is correct"),
+  confidence: z
+    .number()
+    .min(0)
+    .max(1)
+    .describe(
+      "Confidence 0.0-1.0. Only high-confidence changes are auto-applied; lower confidences are flagged for review."
+    ),
+});
+
+export const fixDeleteSchema = z.object({
+  id: z
+    .string()
+    .describe(
+      "Transaction id to delete. Only delete rows that look like a duplicate of another row that is NOT being deleted (same amount and day, different/related merchant name such as 'Airtel' vs 'Airtel Pvt Ltd')."
+    ),
+  reason: z
+    .string()
+    .describe("Why this row is a redundant duplicate of another row"),
+  confidence: z.number().min(0).max(1),
+});
+
+export const fixOperationsSchema = z.object({
+  recategorize: z
+    .array(fixRecategorizeSchema)
+    .describe(
+      "Category/flag corrections for the current month. Empty if none needed."
+    ),
+  delete_ids: z
+    .array(fixDeleteSchema)
+    .describe(
+      "Redundant duplicate rows to delete. Be conservative — when unsure, leave it out."
+    ),
+});
+
+export type FixOperations = z.infer<typeof fixOperationsSchema>;
+
 export function clampInsightOutput(output: InsightOutput): InsightOutput {
   return {
     summary: output.summary,

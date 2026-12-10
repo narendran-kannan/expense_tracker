@@ -19,6 +19,8 @@ describe("ai config", () => {
   it("defaults the extraction model to the benchmark winner", async () => {
     const { AI_MODELS } = await import("./ai-config");
     expect(AI_MODELS.extraction).toBe("deepseek/deepseek-v4.1-flash-1017");
+    // cleanup uses a stronger model than extraction
+    expect(AI_MODELS.fixes).toBe("deepseek/deepseek-v4-pro-0813");
     // every default must have ZDR endpoints while AI_PRIVACY.zdr is on
     expect(AI_MODELS.insights).toBe("google/gemini-3.5-flash-lite");
   });
@@ -28,6 +30,7 @@ describe("ai config", () => {
     expect(AI_PRIVACY).toEqual({
       extraction: { zdr: true, dataCollectionDeny: true },
       insights: { zdr: true, dataCollectionDeny: true },
+      fixes: { zdr: true, dataCollectionDeny: true },
     });
   });
 

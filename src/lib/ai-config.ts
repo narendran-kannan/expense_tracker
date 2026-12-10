@@ -5,7 +5,8 @@
  * (see `@/lib/insights-config`) without pulling the OpenRouter SDK into the
  * browser bundle.
  *
- * Override per deploy with OPENROUTER_MODEL_EXTRACTION / OPENROUTER_MODEL_INSIGHTS.
+ * Override per deploy with OPENROUTER_MODEL_EXTRACTION / OPENROUTER_MODEL_INSIGHTS /
+ * OPENROUTER_MODEL_FIXES.
  * Defaults were picked from scripts/ai-bench (see scripts/ai-bench/REPORT.md):
  * DeepSeek V4.1 Flash 1017 scored 99.4% category / 97.4% subcategory exactness at
  * ~$0.14 per 1000 emails — better than Gemini 3.5 Flash Lite and ~40x cheaper
@@ -24,6 +25,16 @@ export const AI_MODELS = {
   insights:
     process.env.OPENROUTER_MODEL_INSIGHTS ??
     "google/gemini-3.5-flash-lite",
+  /**
+   * Monthly auto-fix: dedup name-variant duplicates + re-categorize. Pro is
+   * deliberately stronger than the extraction model — cleanup is a reasoning
+   * task across the whole month, and the flash model proved inconsistent from
+   * run to run. It only ever sees a compact transaction list, never raw emails.
+   * `deepseek/deepseek-v4-pro-0813` has a ZDR endpoint ($0.55/M in, $2/M out).
+   */
+  fixes:
+    process.env.OPENROUTER_MODEL_FIXES ??
+    "deepseek/deepseek-v4-pro-0813",
 } as const;
 
 export type AiModelKind = keyof typeof AI_MODELS;
@@ -51,4 +62,5 @@ const policy = (zdrEnv: string | undefined) => ({
 export const AI_PRIVACY = {
   extraction: policy(process.env.OPENROUTER_ZDR),
   insights: policy(process.env.OPENROUTER_ZDR_INSIGHTS ?? process.env.OPENROUTER_ZDR),
+  fixes: policy(process.env.OPENROUTER_ZDR),
 } as const;

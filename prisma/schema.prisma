@@ -198,3 +198,90 @@ model Insight {
   @@unique([period_type, period_key])
   @@index([year, month])
 }
+
+/// Learned merchant → category mapping. Seeded from the user's own manual
+/// corrections; the monthly fix applies these deterministically before asking
+/// the model. `merchant_key` is the normalized (lowercase, whitespace-collapsed)
+/// merchant name, so "Airtel" and "AIRTEL PVT LTD" remain distinct — name
+/// *variance* is the model's job, exact matches are this table's.
+model CategoryRule {
+  id            String   @id @default(uuid())
+  merchant_key  String   @unique
+  category      String
+  subcategory   String?
+  is_cc_payment Boolean  @default(false)
+  source        String   @default("user_correction")
+  hits          Int      @default(0)
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+}
+
+/// Singleton row holding the monthly-fix setting. The id is fixed so the row
+/// always exists without a separate bootstrap step.
+model FixConfig {
+  id         String   @id @default("singleton")
+  apply_mode String   @default("review") // "review" | "auto"
+  prompt     String? // optional override; null = built-in default
+  updated_at DateTime @updatedAt
+}
+
+/// One monthly-fix run. Records the model + prompt hash so every applied change
+/// (in AuditLog) can be traced back to the exact prompt that produced it.
+model MonthlyFixRun {
+  id          String        @id @default(uuid())
+  status      String        @default("pending") // pending | running | completed | failed
+  apply_mode  String        @default("review")
+  month       Int
+  year        Int
+  model       String
+  prompt_hash String?
+  tx_count    Int           @default(0)
+  rule_hits   Int           @default(0)
+  model_ops   Int           @default(0)
+  applied     Int           @default(0)
+  started_at  DateTime      @default(now())
+  finished_at DateTime?
+  error       String?
+  proposals   FixProposal[]
+
+  @@index([year, month])
+}
+
+/// A single pending-or-applied change proposed by a monthly-fix run. In review
+/// mode these wait for the user; in auto mode they are applied and recorded.
+model FixProposal {
+  id             String        @id @default(uuid())
+  run_id         String
+  run            MonthlyFixRun @relation(fields: [run_id], references: [id], onDelete: Cascade)
+  transaction_id String
+  op             String // "recategorize" | "delete" | "set_cc_payment"
+  before         Json
+  after          Json?
+  reason         String?
+  confidence     Float?
+  status         String        @default("pending") // pending | applied | rejected | skipped
+  decided_at     DateTime?
+  created_at     DateTime      @default(now())
+
+  @@index([run_id, status])
+}
+
+/// Append-only audit trail of who changed what, when. Redacted: never stores
+/// email_message_id or raw email/snapshot internals.
+model AuditLog {
+  id          String   @id @default(uuid())
+  run_id      String?
+  proposal_id String?
+  actor_type  String // "user" | "agent" | "system"
+  actor       String // "monthly-fix" | client id | session user
+  action      String // recategorize | soft_delete | set_cc_payment | restore | ...
+  target_type String
+  target_id   String?
+  before      Json?
+  after       Json?
+  created_at  DateTime @default(now())
+
+  @@index([created_at])
+  @@index([run_id])
+  @@index([target_id])
+}

@@ -3,6 +3,10 @@
     {
       "path": "/api/process-emails",
       "schedule": "30 18 * * *"
+    },
+    {
+      "path": "/api/process-month-fixes",
+      "schedule": "30 18 * * 0"
     }
   ]
 }
